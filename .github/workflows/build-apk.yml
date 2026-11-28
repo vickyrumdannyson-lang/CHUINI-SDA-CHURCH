@@ -1,0 +1,38 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fungua zip
+        run: unzip -q "$(ls *.zip | head -1)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm install
+        working-directory: chuini-sda-app
+      - run: npx expo prebuild --platform android --clean --no-install
+        working-directory: chuini-sda-app
+      - run: node fix-publication.js
+        working-directory: chuini-sda-app
+      - name: Build release APK
+        working-directory: chuini-sda-app/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chuini-sda-apk
+          path: chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk
