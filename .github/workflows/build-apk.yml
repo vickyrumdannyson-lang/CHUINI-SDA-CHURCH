@@ -25,6 +25,9 @@ jobs:
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm install
         working-directory: chuini-sda-app
+      - name: Weka expo-font sahihi kwa Expo 54
+        run: npx expo install expo-font
+        working-directory: chuini-sda-app
       - run: npx expo prebuild --platform android --clean --no-install
         working-directory: chuini-sda-app
       - run: node fix-publication.js
