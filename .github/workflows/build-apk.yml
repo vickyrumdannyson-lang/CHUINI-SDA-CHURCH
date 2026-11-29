@@ -1,250 +1,45 @@
--- CHUINI SDA CHURCH: setup v6 (salama kuiendesha mara nyingi). Inajumuisha v5.
-begin;
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
 
--- 1. Idara: mawasiliano ya kiongozi
-alter table public.departments add column if not exists leader_phone text;
-alter table public.departments add column if not exists leader_whatsapp text;
-
--- 2. Wasifu wa mwanachama
-alter table public.profiles add column if not exists email text;
-alter table public.profiles add column if not exists gender text;
-alter table public.profiles add column if not exists birth_year int;
-alter table public.profiles add column if not exists residence text;
-alter table public.profiles add column if not exists marital_status text;
-alter table public.profiles add column if not exists occupation_status text;
-alter table public.profiles add column if not exists occupation text;
-alter table public.profiles add column if not exists membership text;
-update public.profiles p set email = u.email from auth.users u where u.id = p.id and p.email is null;
-
-alter table public.profiles drop constraint if exists profiles_role_check;
-alter table public.profiles add constraint profiles_role_check
-  check (role in ('super_admin','admin','leader','editor','treasurer','member'));
-
-create or replace function public.is_finance()
-returns boolean language sql stable security definer set search_path = '' as $$
-  select coalesce(public.my_role() in ('super_admin','admin','treasurer'), false);
-$$;
-
-create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = '' as $$
-declare m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
-begin
-  insert into public.profiles (id, full_name, email, phone, membership, gender, birth_year, residence, marital_status, occupation_status, occupation)
-  values (
-    new.id, nullif(m ->> 'full_name', ''), new.email, nullif(m ->> 'phone', ''), nullif(m ->> 'membership', ''), nullif(m ->> 'gender', ''),
-    case when (m ->> 'birth_year') ~ '^[0-9]{4}$' then (m ->> 'birth_year')::int end,
-    nullif(m ->> 'residence', ''), nullif(m ->> 'marital_status', ''), nullif(m ->> 'occupation_status', ''), nullif(m ->> 'occupation', '')
-  )
-  on conflict (id) do update set email = excluded.email;
-  return new;
-end;
-$$;
-
-revoke update on public.profiles from authenticated;
-grant update (full_name, phone, avatar_url, gender, birth_year, residence, marital_status, occupation_status, occupation, membership)
-  on public.profiles to authenticated;
-
--- viongozi (leader, admin, super_admin) wanaona wanachama wote; kila mtu anaona wasifu wake
-drop policy if exists profile_read_self_or_admin on public.profiles;
-create policy profile_read_self_or_admin on public.profiles for select to authenticated
-  using (id = (select auth.uid()) or public.is_leader());
-
--- 3. Vyeo
-create or replace function public.set_user_role(target uuid, new_role text)
-returns void language plpgsql security definer set search_path = '' as $$
-begin
-  if not public.is_super_admin() then raise exception 'Only the super admin can change roles'; end if;
-  if new_role not in ('member','editor','leader','treasurer','admin') then raise exception 'Invalid role'; end if;
-  if exists (select 1 from public.profiles where id = target and role = 'super_admin') then
-    raise exception 'The super admin role cannot be changed';
-  end if;
-  update public.profiles set role = new_role where id = target;
-end;
-$$;
-revoke all on function public.set_user_role(uuid, text) from public, anon;
-grant execute on function public.set_user_role(uuid, text) to authenticated;
-
--- 4. Kufuta akaunti yangu
-create or replace function public.delete_my_account()
-returns void language plpgsql security definer set search_path = '' as $$
-begin
-  if auth.uid() is null then raise exception 'Not signed in'; end if;
-  if public.my_role() = 'super_admin' then raise exception 'The super admin account cannot be deleted here'; end if;
-  delete from auth.users where id = auth.uid();
-end;
-$$;
-revoke all on function public.delete_my_account() from public, anon;
-grant execute on function public.delete_my_account() to authenticated;
-
--- 5. Hifadhi ya mafaili na picha za wasifu
-insert into storage.buckets (id, name, public) values ('files', 'files', true) on conflict (id) do update set public = true;
-insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true) on conflict (id) do update set public = true;
-
-drop policy if exists files_staff_insert on storage.objects;
-drop policy if exists files_staff_update on storage.objects;
-drop policy if exists files_staff_delete on storage.objects;
-create policy files_staff_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'files' and public.is_staff());
-create policy files_staff_update on storage.objects for update to authenticated
-  using (bucket_id = 'files' and public.is_staff()) with check (bucket_id = 'files' and public.is_staff());
-create policy files_staff_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'files' and public.is_staff());
-
-drop policy if exists avatars_own_insert on storage.objects;
-drop policy if exists avatars_own_update on storage.objects;
-drop policy if exists avatars_own_delete on storage.objects;
-create policy avatars_own_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
-create policy avatars_own_update on storage.objects for update to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text)
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
-create policy avatars_own_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
-
--- 6. Viongozi wa kanisa (GC hadi Chuini)
-create table if not exists public.church_leaders (
-  id bigint generated by default as identity primary key,
-  level text not null,
-  position text not null,
-  name text not null,
-  phone text,
-  url text,
-  sort_order int not null default 0,
-  created_at timestamptz not null default now()
-);
-alter table public.church_leaders enable row level security;
-drop policy if exists leaders_read on public.church_leaders;
-drop policy if exists leaders_admin on public.church_leaders;
-create policy leaders_read on public.church_leaders for select to anon, authenticated using (true);
-create policy leaders_admin on public.church_leaders for all to authenticated using (public.is_admin()) with check (public.is_admin());
-
--- 7. Akaunti za sadaka (benki / simu): msimamizi anaziweka
-create table if not exists public.giving_accounts (
-  id bigint generated by default as identity primary key,
-  provider text not null,
-  account_name text,
-  account_number text not null,
-  instructions text,
-  sort_order int not null default 0,
-  created_at timestamptz not null default now()
-);
-alter table public.giving_accounts enable row level security;
-drop policy if exists giving_accounts_read on public.giving_accounts;
-drop policy if exists giving_accounts_admin on public.giving_accounts;
-create policy giving_accounts_read on public.giving_accounts for select to anon, authenticated using (true);
-create policy giving_accounts_admin on public.giving_accounts for all to authenticated using (public.is_admin()) with check (public.is_admin());
-
--- 8. Michango (taarifa za sadaka): mtoaji + muhazini tu ndio wanaona
-create table if not exists public.contributions (
-  id bigint generated by default as identity primary key,
-  user_id uuid references auth.users(id) on delete set null,
-  giver_name text,
-  items jsonb not null default '{}'::jsonb,
-  total numeric(14,2) not null check (total > 0),
-  account text,
-  reference text,
-  status text not null default 'pending' check (status in ('pending','confirmed','rejected')),
-  confirmed_by uuid references auth.users(id) on delete set null,
-  confirmed_at timestamptz,
-  created_at timestamptz not null default now()
-);
-alter table public.contributions enable row level security;
-drop policy if exists contrib_insert on public.contributions;
-drop policy if exists contrib_read on public.contributions;
-drop policy if exists contrib_update on public.contributions;
-create policy contrib_insert on public.contributions for insert to authenticated with check (user_id = (select auth.uid()));
-create policy contrib_read on public.contributions for select to authenticated using (user_id = (select auth.uid()) or public.is_finance());
-create policy contrib_update on public.contributions for update to authenticated using (public.is_finance()) with check (public.is_finance());
-revoke update on public.contributions from authenticated;
-grant update (status, confirmed_by, confirmed_at) on public.contributions to authenticated;
-
--- 9. Arifa ndani ya app
-create table if not exists public.notifications (
-  id bigint generated by default as identity primary key,
-  user_id uuid references auth.users(id) on delete cascade,  -- null = kwa wote
-  kind text,
-  title text,
-  body text,
-  data jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
-);
-alter table public.notifications enable row level security;
-drop policy if exists notif_read on public.notifications;
-create policy notif_read on public.notifications for select to anon, authenticated
-  using (user_id is null or user_id = (select auth.uid()));
-create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
-
-create or replace function public.contrib_before_insert()
-returns trigger language plpgsql security definer set search_path = '' as $$
-begin
-  new.user_id := auth.uid();
-  new.status := 'pending';
-  select full_name into new.giver_name from public.profiles where id = new.user_id;
-  return new;
-end;
-$$;
-drop trigger if exists contrib_bi on public.contributions;
-create trigger contrib_bi before insert on public.contributions for each row execute function public.contrib_before_insert();
-
-create or replace function public.contrib_after_insert()
-returns trigger language plpgsql security definer set search_path = '' as $$
-begin
-  insert into public.notifications (user_id, kind, data)
-  select p.id, 'give_new', jsonb_build_object('name', coalesce(new.giver_name, ''), 'n', to_char(new.total, 'FM999,999,999,990'))
-  from public.profiles p where p.role in ('treasurer', 'admin', 'super_admin');
-  insert into public.notifications (user_id, kind, data)
-  values (new.user_id, 'give_sent', jsonb_build_object('n', to_char(new.total, 'FM999,999,999,990')));
-  return new;
-end;
-$$;
-drop trigger if exists contrib_ai on public.contributions;
-create trigger contrib_ai after insert on public.contributions for each row execute function public.contrib_after_insert();
-
-create or replace function public.contrib_after_update()
-returns trigger language plpgsql security definer set search_path = '' as $$
-begin
-  if new.status is distinct from old.status and new.status in ('confirmed', 'rejected') and new.user_id is not null then
-    insert into public.notifications (user_id, kind, data)
-    values (new.user_id, case when new.status = 'confirmed' then 'give_ok' else 'give_no' end, jsonb_build_object('n', to_char(new.total, 'FM999,999,999,990')));
-  end if;
-  return new;
-end;
-$$;
-drop trigger if exists contrib_au on public.contributions;
-create trigger contrib_au after update of status on public.contributions for each row execute function public.contrib_after_update();
-
--- tangazo jipya -> arifa kwa wote
-create or replace function public.announcement_notify()
-returns trigger language plpgsql security definer set search_path = '' as $$
-begin
-  if new.published is true then
-    insert into public.notifications (kind, title, body) values ('ann', new.title, left(coalesce(new.body, ''), 200));
-  end if;
-  return new;
-end;
-$$;
-drop trigger if exists announcement_notify_trg on public.announcements;
-create trigger announcement_notify_trg after insert on public.announcements for each row execute function public.announcement_notify();
-
--- 10. Simu zilizosajiliwa kwa arifa za simu (push)
-create table if not exists public.push_tokens (
-  token text primary key,
-  user_id uuid references auth.users(id) on delete cascade,
-  lang text,
-  platform text not null default 'android',
-  updated_at timestamptz not null default now()
-);
-alter table public.push_tokens enable row level security;
-create or replace function public.register_push_token(p_token text, p_lang text default null)
-returns void language plpgsql security definer set search_path = '' as $$
-begin
-  if p_token is null or length(p_token) < 20 then return; end if;
-  insert into public.push_tokens (token, user_id, lang, updated_at) values (p_token, auth.uid(), p_lang, now())
-  on conflict (token) do update
-    set user_id = coalesce(auth.uid(), public.push_tokens.user_id), lang = excluded.lang, updated_at = now();
-end;
-$$;
-revoke all on function public.register_push_token(text, text) from public;
-grant execute on function public.register_push_token(text, text) to anon, authenticated;
-
-commit;
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fungua zip
+        run: unzip -q "$(ls *.zip | head -1)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm install
+        working-directory: chuini-sda-app
+      - name: Weka vifurushi sahihi kwa Expo 54
+        run: npx expo install expo-font babel-preset-expo
+        working-directory: chuini-sda-app
+      - name: Jaribu kukusanya JS (kuona kosa)
+        working-directory: chuini-sda-app
+        run: |
+          npx expo export --platform android --output-dir /tmp/jsout > /tmp/js.log 2>&1 || { echo "=== KOSA LA JS ==="; grep -v "^Bundled\|^Android" /tmp/js.log | tail -25; exit 1; }
+      - run: npx expo prebuild --platform android --clean --no-install
+        working-directory: chuini-sda-app
+      - run: node fix-publication.js
+        working-directory: chuini-sda-app
+      - name: Build release APK
+        working-directory: chuini-sda-app/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chuini-sda-apk
+          path: chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk
