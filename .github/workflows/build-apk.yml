@@ -1,3 +1,4 @@
+
 name: Build CHUINI SDA CHURCH APK
 
 on:
@@ -12,17 +13,24 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Extract app ZIP
         run: |
           set -euo pipefail
           ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' -print -quit)"
-          test -n "$ZIP_FILE" || { echo "App ZIP haipo kwenye mzizi wa repository"; exit 1; }
-          unzip -q "$ZIP_FILE"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: App ZIP haipo kwenye repository."
+            exit 1
+          fi
+          echo "Inafungua: $ZIP_FILE"
+          unzip -oq "$ZIP_FILE"
           test -f chuini-sda-app/Dockerfile.android
           test -f chuini-sda-app/build-apk.sh
+          echo "ZIP imefunguliwa vizuri."
 
       - name: Build Android image
         run: docker build -f Dockerfile.android -t chuini-sda-android .
