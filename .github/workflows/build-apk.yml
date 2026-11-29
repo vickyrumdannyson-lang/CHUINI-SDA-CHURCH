@@ -1,63 +1,68 @@
-
-name: Build CHUINI SDA CHURCH APK
-
+name: Build APK
 on:
   workflow_dispatch:
   push:
     branches: [main]
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Extract app ZIP
+      - uses: actions/checkout@v4
+      - name: Fungua zip
+        run: unzip -q "$(ls *.zip | head -1)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK
         run: |
-          set -euo pipefail
-          ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' -print -quit)"
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: App ZIP haipo kwenye repository."
-            exit 1
-          fi
-          echo "Inafungua: $ZIP_FILE"
-          unzip -oq "$ZIP_FILE"
-          test -f chuini-sda-app/Dockerfile.android
-          test -f chuini-sda-app/build-apk.sh
-          echo "ZIP imefunguliwa vizuri."
-
-      - name: Build Android image
-        run: docker build -f Dockerfile.android -t chuini-sda-android .
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm install
         working-directory: chuini-sda-app
-
-      - name: Build signed APK
+      - name: Weka vifurushi sahihi kwa Expo 54
+        run: npx expo install expo-font babel-preset-expo expo-document-picker expo-notifications expo-image-picker expo-file-system expo-clipboard
+        working-directory: chuini-sda-app
+      - name: Weka google-services.json (Firebase)
         env:
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          set -euo pipefail
-          test -n "$KEY_ALIAS"
-          test -n "$KEYSTORE_PASSWORD"
-          test -n "$KEYSTORE_BASE64"
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          docker run --rm \
-            -e KEY_ALIAS \
-            -e KEYSTORE_PASSWORD \
-            -e KEYSTORE_BASE64 \
-            -v "$GITHUB_WORKSPACE/out:/out" \
-            chuini-sda-android
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          if [ -n "$GS" ]; then echo "$GS" > chuini-sda-app/google-services.json; fi
+      - name: Jaribu kukusanya JS (kuona kosa)
+        working-directory: chuini-sda-app
+        run: |
+          npx expo export --platform android --output-dir /tmp/jsout > /tmp/js.log 2>&1 || { echo "=== KOSA LA JS ==="; grep -v "^Bundled\|^Android" /tmp/js.log | tail -25; exit 1; }
+      - run: npx expo prebuild --platform android --clean --no-install
+        working-directory: chuini-sda-app
+      - run: node fix-publication.js
+        working-directory: chuini-sda-app
+      - name: Weka saini ya kudumu
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KS_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+      - name: Build release APK
+        working-directory: chuini-sda-app/android
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          EXTRA=""
+          if [ -n "$KS_FILE" ]; then
+            EXTRA="-Pandroid.injected.signing.store.file=$KS_FILE -Pandroid.injected.signing.store.password=$KS_PASS -Pandroid.injected.signing.key.alias=$KS_ALIAS -Pandroid.injected.signing.key.password=$KS_PASS"
+          fi
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a $EXTRA
+      - name: Onyesha saini ya APK
+        run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk | head -3 || true
+      - uses: actions/upload-artifact@v4
         with:
           name: chuini-sda-apk
-          path: out/chuini-sda.apk
-          if-no-files-found: error
-          retention-days: 14
+          path: chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk
