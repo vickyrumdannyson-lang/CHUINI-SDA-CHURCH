@@ -28,14 +28,14 @@ jobs:
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm install
         working-directory: chuini-sda-app
-      - name: Onyesha matoleo ya vifurushi
-        run: npm ls expo-font babel-preset-expo expo-notifications expo-image-picker expo-document-picker expo-file-system expo-clipboard || true
-        working-directory: chuini-sda-app
       - name: Weka google-services.json (Firebase)
         env:
           GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$GS" ]; then echo "$GS" > chuini-sda-app/google-services.json; fi
+          if [ -z "$GS" ]; then echo "KOSA: siri GOOGLE_SERVICES_JSON haipo au ni tupu"; exit 1; fi
+          echo "$GS" > chuini-sda-app/google-services.json
+          grep -c 'org.chuinisda.app' chuini-sda-app/google-services.json || { echo "KOSA: faili halina org.chuinisda.app"; exit 1; }
+          echo "google-services.json imewekwa"
       - name: Jaribu kukusanya JS (kuona kosa)
         working-directory: chuini-sda-app
         run: |
