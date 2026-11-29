@@ -28,8 +28,8 @@ jobs:
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm install
         working-directory: chuini-sda-app
-      - name: Weka vifurushi sahihi kwa Expo 54
-        run: npx expo install expo-font babel-preset-expo expo-document-picker expo-notifications expo-image-picker expo-file-system expo-clipboard
+      - name: Onyesha matoleo ya vifurushi
+        run: npm ls expo-font babel-preset-expo expo-notifications expo-image-picker expo-document-picker expo-file-system expo-clipboard || true
         working-directory: chuini-sda-app
       - name: Weka google-services.json (Firebase)
         env:
