@@ -1,9 +1,11 @@
-#jaribio 2
 name: Build APK
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -70,3 +72,10 @@ jobs:
         with:
           name: chuini-sda-apk
           path: chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk
+      - name: Weka APK kwenye Releases (kiungo cha moja kwa moja)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk Chuini-SDA-Church.apk
+          gh release delete latest --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create latest Chuini-SDA-Church.apk --repo "$GITHUB_REPOSITORY" --title "Chuini SDA Church (toleo la karibuni)" --notes "Pakua Chuini-SDA-Church.apk na usakinishe."
