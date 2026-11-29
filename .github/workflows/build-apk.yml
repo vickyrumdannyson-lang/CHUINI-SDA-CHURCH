@@ -1,8 +1,12 @@
-name: Build APK
+name: Build CHUINI SDA CHURCH APK
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -10,36 +14,42 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Fungua zip
-        run: unzip -q "$(ls *.zip | head -1)"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Android SDK
+
+      - name: Extract app ZIP
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - run: npm install
+          set -euo pipefail
+          ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' -print -quit)"
+          test -n "$ZIP_FILE" || { echo "App ZIP haipo kwenye mzizi wa repository"; exit 1; }
+          unzip -q "$ZIP_FILE"
+          test -f chuini-sda-app/Dockerfile.android
+          test -f chuini-sda-app/build-apk.sh
+
+      - name: Build Android image
+        run: docker build -f Dockerfile.android -t chuini-sda-android .
         working-directory: chuini-sda-app
-      - name: Weka vifurushi sahihi kwa Expo 54
-        run: npx expo install expo-font babel-preset-expo
-        working-directory: chuini-sda-app
-      - name: Jaribu kukusanya JS (kuona kosa)
-        working-directory: chuini-sda-app
+
+      - name: Build signed APK
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          npx expo export --platform android --output-dir /tmp/jsout > /tmp/js.log 2>&1 || { echo "=== KOSA LA JS ==="; grep -v "^Bundled\|^Android" /tmp/js.log | tail -25; exit 1; }
-      - run: npx expo prebuild --platform android --clean --no-install
-        working-directory: chuini-sda-app
-      - run: node fix-publication.js
-        working-directory: chuini-sda-app
-      - name: Build release APK
-        working-directory: chuini-sda-app/android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
-      - uses: actions/upload-artifact@v4
+          set -euo pipefail
+          test -n "$KEY_ALIAS"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEYSTORE_BASE64"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          docker run --rm \
+            -e KEY_ALIAS \
+            -e KEYSTORE_PASSWORD \
+            -e KEYSTORE_BASE64 \
+            -v "$GITHUB_WORKSPACE/out:/out" \
+            chuini-sda-android
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: chuini-sda-apk
-          path: chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk
+          path: out/chuini-sda.apk
+          if-no-files-found: error
+          retention-days: 14
