@@ -11,7 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fungua zip
-        run: unzip -q "$(ls *.zip | head -1)"
+        run: |
+          unzip -oq "$(ls *.zip | head -1)"
+          ls
+          test -d chuini-sda-app || { echo "KOSA: folda chuini-sda-app haipo ndani ya zip"; exit 1; }
       - uses: actions/setup-node@v4
         with:
           node-version: 20
