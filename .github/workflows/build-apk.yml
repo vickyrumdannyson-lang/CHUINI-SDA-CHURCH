@@ -65,7 +65,16 @@ jobs:
           if [ -n "$KS_FILE" ]; then
             EXTRA="-Pandroid.injected.signing.store.file=$KS_FILE -Pandroid.injected.signing.store.password=$KS_PASS -Pandroid.injected.signing.key.alias=$KS_ALIAS -Pandroid.injected.signing.key.password=$KS_PASS"
           fi
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a $EXTRA
+          # Jaribu hadi mara 3 (mtandao wa GitHub wakati mwingine unashindwa kupakua maktaba)
+          for i in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon --refresh-dependencies \
+              -Dorg.gradle.internal.http.connectionTimeout=120000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              -PreactNativeArchitectures=arm64-v8a,armeabi-v7a $EXTRA && exit 0
+            echo "Jaribio $i limeshindwa. Narudia baada ya sekunde 20..."
+            sleep 20
+          done
+          exit 1
       - name: Onyesha saini ya APK
         run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk | head -3 || true
       - uses: actions/upload-artifact@v4
@@ -76,6 +85,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VC=$(node -p "require('./chuini-sda-app/app.json').expo.android.versionCode")
+          VN=$(node -p "require('./chuini-sda-app/app.json').expo.version")
+          echo "{\"versionCode\":$VC,\"version\":\"$VN\"}" > version.json
           cp chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk Chuini-SDA-Church.apk
           gh release delete latest --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create latest Chuini-SDA-Church.apk --repo "$GITHUB_REPOSITORY" --title "Chuini SDA Church (toleo la karibuni)" --notes "Pakua Chuini-SDA-Church.apk na usakinishe."
+          gh release create latest Chuini-SDA-Church.apk version.json --repo "$GITHUB_REPOSITORY" --title "Chuini SDA Church $VN" --notes "versionCode: $VC"
