@@ -1,93 +1,72 @@
 name: Build APK
+
 on:
-  workflow_dispatch:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
+  quality:
+    name: Typecheck and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Fungua zip
-        run: |
-          unzip -oq "$(ls *.zip | head -1)"
-          ls
-          test -d chuini-sda-app || { echo "KOSA: folda chuini-sda-app haipo ndani ya zip"; exit 1; }
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Android SDK
-        run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - run: npm install
-        working-directory: chuini-sda-app
-      - name: Weka google-services.json (Firebase)
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+
+  android-apk:
+    name: Build signed Android APK
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check existing signing secrets
         env:
-          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$GS" ]; then echo "KOSA: siri GOOGLE_SERVICES_JSON haipo au ni tupu"; exit 1; fi
-          echo "$GS" > chuini-sda-app/google-services.json
-          grep -c 'org.chuinisda.app' chuini-sda-app/google-services.json || { echo "KOSA: faili halina org.chuinisda.app"; exit 1; }
-          echo "google-services.json imewekwa"
-      - name: Jaribu kukusanya JS (kuona kosa)
-        working-directory: chuini-sda-app
-        run: |
-          npx expo export --platform android --output-dir /tmp/jsout > /tmp/js.log 2>&1 || { echo "=== KOSA LA JS ==="; grep -v "^Bundled\|^Android" /tmp/js.log | tail -25; exit 1; }
-      - run: npx expo prebuild --platform android --clean --no-install
-        working-directory: chuini-sda-app
-      - run: node fix-publication.js
-        working-directory: chuini-sda-app
-      - name: Weka saini ya kudumu
+          test -n "$KEY_ALIAS" || (echo "Missing GitHub Secret: KEY_ALIAS" && exit 1)
+          test -n "$KEYSTORE_PASSWORD" || (echo "Missing GitHub Secret: KEYSTORE_PASSWORD" && exit 1)
+          test -n "$KEYSTORE_BASE64" || (echo "Missing GitHub Secret: KEYSTORE_BASE64" && exit 1)
+      - name: Add optional Firebase Android config
         env:
-          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "KS_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+          else
+            echo "GOOGLE_SERVICES_JSON haijawekwa; APK itajengwa bila native FCM configuration."
           fi
-      - name: Build release APK
-        working-directory: chuini-sda-app/android
+      - name: Build Android image
+        run: docker build --platform linux/amd64 -f Dockerfile.android -t chuini-sda-android:ci .
+      - name: Build signed APK
         env:
-          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          EXTRA=""
-          if [ -n "$KS_FILE" ]; then
-            EXTRA="-Pandroid.injected.signing.store.file=$KS_FILE -Pandroid.injected.signing.store.password=$KS_PASS -Pandroid.injected.signing.key.alias=$KS_ALIAS -Pandroid.injected.signing.key.password=$KS_PASS"
-          fi
-          # Jaribu hadi mara 3 (mtandao wa GitHub wakati mwingine unashindwa kupakua maktaba)
-          for i in 1 2 3; do
-            ./gradlew assembleRelease --no-daemon --refresh-dependencies \
-              -Dorg.gradle.internal.http.connectionTimeout=120000 \
-              -Dorg.gradle.internal.http.socketTimeout=120000 \
-              -PreactNativeArchitectures=arm64-v8a,armeabi-v7a $EXTRA && exit 0
-            echo "Jaribio $i limeshindwa. Narudia baada ya sekunde 20..."
-            sleep 20
-          done
-          exit 1
-      - name: Onyesha saini ya APK
-        run: $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk | head -3 || true
+          mkdir -p out
+          docker run --rm \
+            -e KEY_ALIAS \
+            -e KEYSTORE_PASSWORD \
+            -e KEYSTORE_BASE64 \
+            -v "$PWD/out:/out" \
+            chuini-sda-android:ci
       - uses: actions/upload-artifact@v4
         with:
-          name: chuini-sda-apk
-          path: chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk
-      - name: Weka APK kwenye Releases (kiungo cha moja kwa moja)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VC=$(node -p "require('./chuini-sda-app/app.json').expo.android.versionCode")
-          VN=$(node -p "require('./chuini-sda-app/app.json').expo.version")
-          echo "{\"versionCode\":$VC,\"version\":\"$VN\"}" > version.json
-          cp chuini-sda-app/android/app/build/outputs/apk/release/app-release.apk Chuini-SDA-Church.apk
-          gh release delete latest --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create latest Chuini-SDA-Church.apk version.json --repo "$GITHUB_REPOSITORY" --title "Chuini SDA Church $VN" --notes "versionCode: $VC"
+          name: chuini-sda-church-v14-apk-${{ github.run_number }}
+          path: out/chuini-sda.apk
+          if-no-files-found: error
+          retention-days: 30
