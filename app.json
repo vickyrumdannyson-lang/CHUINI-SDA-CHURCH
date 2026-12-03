@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Chuini SDA Church",
+    "slug": "chuini-sda-app",
+    "version": "3.6.1",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F9F9F9",
+    "android": {
+      "package": "org.chuinisda.app",
+      "versionCode": 13,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F9F9F9"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
+      ]
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.chuinisda.app",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Chuini SDA Church hutumia maikrofoni kurekodi Voice Notes kwenye Chat.",
+        "NSCameraUsageDescription": "Chuini SDA Church hutumia kamera kutuma picha kwenye Chat.",
+        "NSPhotoLibraryUsageDescription": "Chuini SDA Church hutumia picha unazochagua kutuma kwenye Chat."
+      }
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/emblem.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F9F9F9"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0B2A5B"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Chuini SDA Church inahitaji kufikia picha zako (wasifu na mandhari).",
+          "cameraPermission": "Chuini SDA Church inahitaji kamera kupiga picha za kutuma kwenye Chat.",
+          "microphonePermission": "Chuini SDA Church inahitaji maikrofoni kurekodi Voice Notes."
+        }
+      ],
+      "expo-local-authentication"
+    ]
+  }
+}
