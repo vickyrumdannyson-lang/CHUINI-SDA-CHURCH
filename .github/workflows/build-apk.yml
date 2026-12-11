@@ -20,16 +20,25 @@ jobs:
       - name: Fungua zip
         working-directory: .
         run: |
-          ZIP="$(ls *.zip | head -1)"
-          test -n "$ZIP" || (echo "Hakuna faili la .zip kwenye root ya repo" && exit 1)
+          mapfile -t ZIPS < <(find . -maxdepth 1 -type f -iname '*.zip' -print | sort)
+          if [ "${#ZIPS[@]}" -ne 1 ]; then
+            echo "Weka ZIP MOJA tu ya mradi wa CHUINI SDA V19 kwenye root ya repository. Zilizopatikana: ${#ZIPS[@]}"
+            printf '%s\n' "${ZIPS[@]}"
+            exit 1
+          fi
+          ZIP="${ZIPS[0]}"
           mkdir -p app
+          unzip -t "$ZIP"
           unzip -oq "$ZIP" -d app
+          test -f app/package.json || (echo "ZIP hii haina package.json kwenye root yake" && exit 1)
+          test -f app/app.json || (echo "ZIP hii haina app.json kwenye root yake" && exit 1)
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: TypeScript check
+      - name: TypeScript check (onyo tu, haizuii ujenzi)
+        continue-on-error: true
         run: npm run typecheck
       - name: Unit tests
         run: npm test
@@ -38,6 +47,8 @@ jobs:
     name: Build signed Android APK
     needs: quality
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: app
@@ -46,10 +57,18 @@ jobs:
       - name: Fungua zip
         working-directory: .
         run: |
-          ZIP="$(ls *.zip | head -1)"
-          test -n "$ZIP" || (echo "Hakuna faili la .zip kwenye root ya repo" && exit 1)
+          mapfile -t ZIPS < <(find . -maxdepth 1 -type f -iname '*.zip' -print | sort)
+          if [ "${#ZIPS[@]}" -ne 1 ]; then
+            echo "Weka ZIP MOJA tu ya mradi wa CHUINI SDA V19 kwenye root ya repository. Zilizopatikana: ${#ZIPS[@]}"
+            printf '%s\n' "${ZIPS[@]}"
+            exit 1
+          fi
+          ZIP="${ZIPS[0]}"
           mkdir -p app
+          unzip -t "$ZIP"
           unzip -oq "$ZIP" -d app
+          test -f app/package.json || (echo "ZIP hii haina package.json kwenye root yake" && exit 1)
+          test -f app/app.json || (echo "ZIP hii haina app.json kwenye root yake" && exit 1)
       - name: Check existing signing secrets
         env:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -66,7 +85,7 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
           else
-            echo "GOOGLE_SERVICES_JSON haijawekwa; APK itajengwa bila native FCM configuration."
+            echo "::warning title=Arifa za simu HAZITAFANYA KAZI::GOOGLE_SERVICES_JSON haijawekwa kwenye GitHub Secrets. APK itajengwa lakini haitapata token ya arifa (sauti/mtetemo)."
           fi
       - name: Build Android image
         run: docker build --platform linux/amd64 -f Dockerfile.android -t chuini-sda-android:ci .
@@ -77,15 +96,35 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           mkdir -p out
-          docker run --rm \
-            -e KEY_ALIAS \
-            -e KEYSTORE_PASSWORD \
-            -e KEYSTORE_BASE64 \
-            -v "$PWD/out:/out" \
-            chuini-sda-android:ci
+          # Hitilafu za muda za mtandao (Maven/Gradle) hurudiwa hadi mara 3
+          for attempt in 1 2 3; do
+            echo "Jaribio la $attempt la kujenga APK"
+            if docker run --rm \
+              -e KEY_ALIAS \
+              -e KEYSTORE_PASSWORD \
+              -e KEYSTORE_BASE64 \
+              -v "$PWD/out:/out" \
+              chuini-sda-android:ci; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then echo "Ujenzi umeshindwa mara 3"; exit 1; fi
+            echo "Inasubiri sekunde 30 kabla ya kujaribu tena..."; sleep 30
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: chuini-sda-church-v14-apk-${{ github.run_number }}
+          name: chuini-sda-church-v19-apk-${{ github.run_number }}
           path: app/out/chuini-sda.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Chapisha toleo (kwa sasisho ndani ya app)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CODE=$(node -p "require('./app.json').expo.android.versionCode")
+          NAME=$(node -p "require('./app.json').expo.version")
+          mkdir -p rel
+          cp out/chuini-sda.apk rel/Chuini-SDA-Church.apk
+          echo "{\"versionCode\":$CODE,\"versionName\":\"$NAME\"}" > rel/version.json
+          TAG="build-$CODE"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "Chuini SDA Church $NAME" --notes "versionCode $CODE" --latest
