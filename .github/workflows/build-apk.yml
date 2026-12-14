@@ -1,4 +1,4 @@
-name: Build CHUINI SDA CHURCH V19.2.3 APK
+name: Build CHUINI SDA CHURCH V19.4 APK
 
 on:
   push:
@@ -21,9 +21,8 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V19.2.3-BUILD-RETRY-FINAL-CHECK.zip"
-          
-          test -f "$ZIP" || (echo "Weka CHUINI-SDA-CHURCH-V19.2.3-BUILD-RETRY-FINAL-CHECK.zip kwenye root ya repository" && exit 1)
+          ZIP="CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip"
+          test -f "$ZIP" || (echo "Weka CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip kwenye root ya repository" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
           unzip -oq "$ZIP" -d app
@@ -54,9 +53,8 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V19.2.3-BUILD-RETRY-FINAL-CHECK.zip"
-          
-          test -f "$ZIP" || (echo "Weka CHUINI-SDA-CHURCH-V19.2.3-BUILD-RETRY-FINAL-CHECK.zip kwenye root ya repository" && exit 1)
+          ZIP="CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip"
+          test -f "$ZIP" || (echo "Weka CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip kwenye root ya repository" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
           unzip -oq "$ZIP" -d app
@@ -109,7 +107,7 @@ jobs:
           test -s out/chuini-sda.apk
       - uses: actions/upload-artifact@v6
         with:
-          name: chuini-sda-church-v19.2.3-apk-${{ github.run_number }}
+          name: chuini-sda-church-v19.4-apk-${{ github.run_number }}
           path: app/out/chuini-sda.apk
           if-no-files-found: error
           retention-days: 30
@@ -125,4 +123,4 @@ jobs:
           echo "{\"versionCode\":$CODE,\"versionName\":\"$NAME\"}" > rel/version.json
           TAG="build-$CODE"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "Chuini SDA Church V19.2.3 $NAME" --notes "versionCode $CODE" --latest
+          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "Chuini SDA Church V19.4 $NAME" --notes "versionCode $CODE" --latest
