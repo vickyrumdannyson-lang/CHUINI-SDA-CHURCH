@@ -1,4 +1,4 @@
-name: Build CHUINI SDA CHURCH V19.4 APK
+name: Build CHUINI SDA CHURCH V19.6 APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   quality:
@@ -17,12 +17,12 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v5
-      - name: Verify and extract audited V19 source
+      - name: Verify and extract V19.6 source
         working-directory: .
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip"
-          test -f "$ZIP" || (echo "Weka CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip kwenye root ya repository" && exit 1)
+          ZIP="CHUINI-SDA-CHURCH-V19.6-COMPLETE-STATUS-HOME.zip"
+          test -f "$ZIP" || (echo "Weka $ZIP kwenye root ya repository" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
           unzip -oq "$ZIP" -d app
@@ -31,6 +31,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: app/package.json
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: TypeScript check
@@ -49,18 +51,18 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v5
-      - name: Verify and extract audited V19 source
+      - name: Verify and extract V19.6 source
         working-directory: .
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip"
-          test -f "$ZIP" || (echo "Weka CHUINI-SDA-CHURCH-V19.4-PROFESSIONAL-COMPLETE.zip kwenye root ya repository" && exit 1)
+          ZIP="CHUINI-SDA-CHURCH-V19.6-COMPLETE-STATUS-HOME.zip"
+          test -f "$ZIP" || (echo "Weka $ZIP kwenye root ya repository" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
           unzip -oq "$ZIP" -d app
           test -f app/package.json
           test -f app/app.json
-      - name: Check existing signing secrets
+      - name: Check Android signing secrets
         env:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -80,7 +82,7 @@ jobs:
           fi
       - name: Build Android image
         run: docker build --platform linux/amd64 -f Dockerfile.android -t chuini-sda-android:ci .
-      - name: Build signed APK
+      - name: Build signed APK with retry
         env:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -101,13 +103,12 @@ jobs:
               break
             fi
             if [ "$attempt" = "3" ]; then echo "Ujenzi umeshindwa mara 3"; exit 1; fi
-            echo "Inasubiri sekunde 30 kabla ya kujaribu tena..."
             sleep 30
           done
           test -s out/chuini-sda.apk
       - uses: actions/upload-artifact@v6
         with:
-          name: chuini-sda-church-v19.4-apk-${{ github.run_number }}
+          name: chuini-sda-church-v19.6-apk-${{ github.run_number }}
           path: app/out/chuini-sda.apk
           if-no-files-found: error
           retention-days: 30
@@ -123,4 +124,4 @@ jobs:
           echo "{\"versionCode\":$CODE,\"versionName\":\"$NAME\"}" > rel/version.json
           TAG="build-$CODE"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "Chuini SDA Church V19.4 $NAME" --notes "versionCode $CODE" --latest
+          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "Chuini SDA Church V19.6 $NAME" --notes "versionCode $CODE" --latest
