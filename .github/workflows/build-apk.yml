@@ -17,8 +17,13 @@ jobs:
       - name: Find and extract V20.0.2 source
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V20.0.2-TEST-FIX.zip"
-          test -f "$ZIP" || (echo "Missing $ZIP in repository root" && exit 1)
+          ZIP=$(find . -maxdepth 1 -type f -iname 'CHUINI-SDA-CHURCH-V20.0.2*.zip' -print -quit)
+          if [ -z "$ZIP" ]; then
+            echo 'ERROR: No V20.0.2 source ZIP found in repository root.'
+            find . -maxdepth 1 -type f -iname '*.zip' -printf '%f\\n'
+            exit 1
+          fi
+          echo "Using source archive: $ZIP"
           unzip -t "$ZIP"
           mkdir -p app
           unzip -oq "$ZIP" -d app
@@ -48,8 +53,13 @@ jobs:
       - name: Find and extract V20.0.2 source
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V20.0.2-TEST-FIX.zip"
-          test -f "$ZIP" || (echo "Missing $ZIP in repository root" && exit 1)
+          ZIP=$(find . -maxdepth 1 -type f -iname 'CHUINI-SDA-CHURCH-V20.0.2*.zip' -print -quit)
+          if [ -z "$ZIP" ]; then
+            echo 'ERROR: No V20.0.2 source ZIP found in repository root.'
+            find . -maxdepth 1 -type f -iname '*.zip' -printf '%f\\n'
+            exit 1
+          fi
+          echo "Using source archive: $ZIP"
           unzip -t "$ZIP"
           mkdir -p app
           unzip -oq "$ZIP" -d app
@@ -74,7 +84,7 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
           else
-            echo "::warning::GOOGLE_SERVICES_JSON is not configured."
+            echo '::warning::GOOGLE_SERVICES_JSON is not configured.'
           fi
       - name: Build Android Docker image
         working-directory: app
@@ -112,7 +122,7 @@ jobs:
           NAME=$(node -p "require('./app.json').expo.version")
           mkdir -p rel
           cp out/chuini-sda.apk rel/Chuini-SDA-Church.apk
-          printf '{"versionCode":%s,"versionName":"%s"}\n' "$CODE" "$NAME" > rel/version.json
-          TAG="chuini-v20.0.1-build-$CODE"
+          printf '{"versionCode":%s,"versionName":"%s"}\\n' "$CODE" "$NAME" > rel/version.json
+          TAG="chuini-v20.0.2-build-$CODE"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "CHUINI SDA CHURCH V20.0.2 $NAME" --notes "V20.0.2 Android release" --latest
+          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "CHUINI SDA CHURCH V20.0.2 $NAME" --notes 'V20.0.2 Android release' --latest
