@@ -1,4 +1,4 @@
-name: Build CHUINI SDA CHURCH V19.6 APK
+name: Build CHUINI SDA CHURCH V20.0 APK
 
 on:
   push:
@@ -17,11 +17,11 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v5
-      - name: Verify and extract V19.6 source
+      - name: Verify and extract V20.0 source
         working-directory: .
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V19.6-COMPLETE-STATUS-HOME.zip"
+          ZIP="CHUINI-SDA-CHURCH-V20.0-COMPLETE-STATUS-HOME.zip"
           test -f "$ZIP" || (echo "Weka $ZIP kwenye root ya repository" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
@@ -51,11 +51,11 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v5
-      - name: Verify and extract V19.6 source
+      - name: Verify and extract V20.0 source
         working-directory: .
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V19.6-COMPLETE-STATUS-HOME.zip"
+          ZIP="CHUINI-SDA-CHURCH-V20.0-COMPLETE-STATUS-HOME.zip"
           test -f "$ZIP" || (echo "Weka $ZIP kwenye root ya repository" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
@@ -124,4 +124,4 @@ jobs:
           echo "{\"versionCode\":$CODE,\"versionName\":\"$NAME\"}" > rel/version.json
           TAG="build-$CODE"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "Chuini SDA Church V19.6 $NAME" --notes "versionCode $CODE" --latest
+          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "Chuini SDA Church V20.0 $NAME" --notes "versionCode $CODE" --latest
