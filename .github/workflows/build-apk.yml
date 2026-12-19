@@ -1,4 +1,4 @@
-name: Build CHUINI SDA CHURCH V20.0.1 APK
+name: Build CHUINI SDA CHURCH V20.0.2 APK
 
 on:
   push:
@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Find and extract V20.0.1 source
+      - name: Find and extract V20.0.2 source
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V20.0.1-TEST-FIX.zip"
+          ZIP="CHUINI-SDA-CHURCH-V20.0.2-TEST-FIX.zip"
           test -f "$ZIP" || (echo "Missing $ZIP in repository root" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
@@ -45,10 +45,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - name: Find and extract V20.0.1 source
+      - name: Find and extract V20.0.2 source
         run: |
           set -euo pipefail
-          ZIP="CHUINI-SDA-CHURCH-V20.0.1-TEST-FIX.zip"
+          ZIP="CHUINI-SDA-CHURCH-V20.0.2-TEST-FIX.zip"
           test -f "$ZIP" || (echo "Missing $ZIP in repository root" && exit 1)
           unzip -t "$ZIP"
           mkdir -p app
@@ -98,7 +98,7 @@ jobs:
           test -s out/chuini-sda.apk
       - uses: actions/upload-artifact@v6
         with:
-          name: CHUINI-SDA-CHURCH-V20.0.1-APK-${{ github.run_number }}
+          name: CHUINI-SDA-CHURCH-V20.0.2-APK-${{ github.run_number }}
           path: app/out/chuini-sda.apk
           if-no-files-found: error
           retention-days: 30
@@ -115,4 +115,4 @@ jobs:
           printf '{"versionCode":%s,"versionName":"%s"}\n' "$CODE" "$NAME" > rel/version.json
           TAG="chuini-v20.0.1-build-$CODE"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "CHUINI SDA CHURCH V20.0.1 $NAME" --notes "V20.0.1 Android release" --latest
+          gh release create "$TAG" rel/Chuini-SDA-Church.apk rel/version.json --title "CHUINI SDA CHURCH V20.0.2 $NAME" --notes "V20.0.2 Android release" --latest
