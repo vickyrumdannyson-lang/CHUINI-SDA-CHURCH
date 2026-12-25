@@ -1,10 +1,10 @@
-name: Build CHUINI SDA CHURCH V20.2.3
+name: Build CHUINI SDA CHURCH V20.2.4
 
 on:
   push:
     branches: [main]
     paths:
-      - 'CHUINI-SDA-CHURCH-*.zip'
+      - 'CHUINI-SDA-CHURCH-V20.2.4*.zip'
   workflow_dispatch:
 
 permissions:
@@ -25,9 +25,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-*.zip' -printf '%f\n' | sort)
+          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-V20.2.4*.zip' -printf '%f\n' | sort)
           if [ "${#ARCHIVES[@]}" -ne 1 ]; then
-            echo "Expected exactly one CHUINI-SDA-CHURCH-*.zip in repository root; found ${#ARCHIVES[@]}"
+            echo "Expected exactly one CHUINI-SDA-CHURCH-V20.2.4*.zip in repository root; found ${#ARCHIVES[@]}"
             printf '%s\n' "${ARCHIVES[@]}"
             exit 1
           fi
@@ -70,9 +70,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-*.zip' -printf '%f\n' | sort)
+          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-V20.2.4*.zip' -printf '%f\n' | sort)
           if [ "${#ARCHIVES[@]}" -ne 1 ]; then
-            echo "Expected exactly one CHUINI-SDA-CHURCH-*.zip in repository root; found ${#ARCHIVES[@]}"
+            echo "Expected exactly one CHUINI-SDA-CHURCH-V20.2.4*.zip in repository root; found ${#ARCHIVES[@]}"
             printf '%s\n' "${ARCHIVES[@]}"
             exit 1
           fi
