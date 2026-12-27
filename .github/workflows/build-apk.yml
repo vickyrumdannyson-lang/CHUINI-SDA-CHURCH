@@ -1,10 +1,10 @@
-name: Build CHUINI SDA CHURCH V20.2.4
+name: Build CHUINI SDA CHURCH V20.2.5
 
 on:
   push:
     branches: [main]
     paths:
-      - 'CHUINI-SDA-CHURCH-V20.2.4*.zip'
+      - 'CHUINI-SDA-CHURCH-V20.2.5*.zip'
   workflow_dispatch:
 
 permissions:
@@ -25,9 +25,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-V20.2.4*.zip' -printf '%f\n' | sort)
+          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-V20.2.5*.zip' -printf '%f\n' | sort)
           if [ "${#ARCHIVES[@]}" -ne 1 ]; then
-            echo "Expected exactly one CHUINI-SDA-CHURCH-V20.2.4*.zip in repository root; found ${#ARCHIVES[@]}"
+            echo "Expected exactly one CHUINI-SDA-CHURCH-V20.2.5*.zip in repository root; found ${#ARCHIVES[@]}"
             printf '%s\n' "${ARCHIVES[@]}"
             exit 1
           fi
@@ -39,6 +39,9 @@ jobs:
           test -s app/package.json
           test -s app/app.json
           test -s app/src/dailyPlan.ts
+          test -s app/supabase/upgrade_v20_2_5_persistent_story_comments.sql
+          grep -q "add_story_comment" app/src/Stories.tsx
+          grep -q "TUNAISUBIRI SABATO" app/src/screens/Home.tsx
           test -s app/supabase/migrations/20261219221828_chuini_group_logo_manager_permissions.sql
       - uses: actions/setup-node@v6
         with:
@@ -70,9 +73,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-V20.2.4*.zip' -printf '%f\n' | sort)
+          mapfile -t ARCHIVES < <(find . -maxdepth 1 -type f -name 'CHUINI-SDA-CHURCH-V20.2.5*.zip' -printf '%f\n' | sort)
           if [ "${#ARCHIVES[@]}" -ne 1 ]; then
-            echo "Expected exactly one CHUINI-SDA-CHURCH-V20.2.4*.zip in repository root; found ${#ARCHIVES[@]}"
+            echo "Expected exactly one CHUINI-SDA-CHURCH-V20.2.5*.zip in repository root; found ${#ARCHIVES[@]}"
             printf '%s\n' "${ARCHIVES[@]}"
             exit 1
           fi
